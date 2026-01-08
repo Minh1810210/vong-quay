@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vòng Quay Hoàn Hảo V7</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Segoe+UI:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; } /* Quan trọng để không bị lệch kích thước */
+
+        body, html {
+            height: 100%; margin: 0; font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA),
+                        url('https://www.transparenttextures.com/patterns/clouds.png');
+            background-blend-mode: overlay;
+            display: flex; justify-content: center; align-items: center; overflow: hidden;
+        }
+
+        #main-container { display: flex; gap: 20px; max-width: 1100px; width: 95%; height: 85vh; }
+
+        .glass-panel {
+            background-color: rgba(255, 255, 255, 0.95);
+            padding: 20px; border-radius: 30px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+            backdrop-filter: blur(10px);
+            flex: 1; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; position: relative;
+        }
+
+        .history-panel {
+            background-color: rgba(255, 255, 255, 0.95);
+            padding: 20px; border-radius: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            width: 320px; display: flex; flex-direction: column;
+        }
+
+        h1 { color: #d32f2f; margin: 0 0 15px 0; font-family: 'Orbitron', sans-serif; text-transform: uppercase; text-align: center; }
+
+        .input-group { width: 100%; margin-bottom: 20px; text-align: center; }
+        input[type="text"] {
+            padding: 12px 20px; border-radius: 50px; border: 2px solid #ddd;
+            width: 70%; font-size: 16px; outline: none; transition: 0.3s;
+            text-align: center; font-family: 'Segoe UI', sans-serif;
+        }
+        input[type="text"]:focus { border-color: #2196F3; box-shadow: 0 0 8px rgba(33, 150, 243, 0.3); }
+
+        /* --- CẤU TRÚC VÒNG QUAY CHUẨN --- */
+        .wheel-container {
+            position: relative;
+            width: 380px; height: 380px;
+            margin: 20px auto;
+            /* Border bên ngoài không ảnh hưởng xoay */
+            border-radius: 50%;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background: white; /* Viền trắng */
+            padding: 8px; /* Độ dày viền */
+        }
+
+        #wheel {
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden; /* Cắt gọn các phần tử con */
+            transition: transform 4s cubic-bezier(0.2, 0.8, 0.1, 1); /* Hiệu ứng quay */
+            transform: rotate(0deg);
+        }
+
+        /* Miếng bánh */
+        .slice {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            clip-path: polygon(50% 50%, 50% 0%, 100% 0%); /* Cắt 1/4 hình tròn cơ bản */
+            /* Clip-path sẽ được JS chỉnh lại tùy theo số lượng miếng */
+        }
+
+        /* Label chứa chữ */
+        .label {
+            position: absolute; 
+            top: 50%; left: 50%;
+            width: 0; height: 0;
+            z-index: 2;
+        }
+        
+        /* Chữ hiển thị */
+        .label-text {
+            position: absolute;
+            left: -100px; top: -180px; /* Đẩy lên trên bán kính */
+            width: 200px;
+            text-align: center;
+            font-family: 'Orbitron', sans-serif; font-weight: bold; font-size: 20px; color: #333;
+            text-shadow: 0 0 4px rgba(255,255,255,0.9);
+            transform-origin: 50% 180px; /* Xoay quanh tâm vòng tròn */
+        }
+        
+        .label-count { display: block; font-size: 13px; font-weight: normal; color: #444; }
+
+        /* KIM CHỈ (Độc lập, không quay) */
+        .pointer {
+            position: absolute;
+            top: -20px; left: 50%; transform: translateX(-50%);
+            width: 0; height: 0;
+            border-left: 25px solid transparent;
+            border-right: 25px solid transparent;
+            border-top: 50px solid #D32F2F; /* Mũi tên đỏ trỏ xuống */
+            z-index: 20;
+            filter: drop-shadow(0 4px 2px rgba(0,0,0,0.3));
+        }
+
+        /* TÂM QUAY (Độc lập) */
+        .center-dot {
+            position: absolute;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 50px; height: 50px;
+            background: white; border-radius: 50%;
+            z-index: 20;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px; border: 4px solid #ddd;
+        }
+
+        .spin-btn {
+            margin-top: 10px; padding: 15px 50px; font-size: 20px; font-weight: bold; color: white;
+            background: linear-gradient(to right, #FF4081, #F50057); border: none; border-radius: 50px;
+            cursor: pointer; box-shadow: 0 5px 15px rgba(233, 30, 99, 0.4); font-family: 'Orbitron', sans-serif;
+            transition: transform 0.2s;
+        }
+        .spin-btn:hover { transform: scale(1.05); }
+        .spin-btn:disabled { background: #ccc !important; cursor: not-allowed; box-shadow: none; transform: none; }
+
+        .history-list { flex: 1; overflow-y: auto; border: 1px solid #eee; border-radius: 15px; padding: 10px; background: #f9f9f9; }
+        .history-item { background: white; padding: 10px; margin-bottom: 8px; border-radius: 10px; border-left: 5px solid #2196F3; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; }
+        .history-name { font-weight: bold; color: #333; }
+        .history-result { font-weight: bold; color: #d32f2f; }
+        .history-time { font-size: 12px; color: #999; display: block; margin-top: 3px; }
+
+        #status-text { margin-top:10px; color:#666; font-size:14px; font-style:italic; min-height: 20px; text-align: center; }
+        #sync-status { position: absolute; top: 10px; right: 20px; font-size: 12px; color: #aaa; display: flex; align-items: center; gap: 5px; }
+        .dot { width: 8px; height: 8px; background: #ccc; border-radius: 50%; display: inline-block; }
+        .dot.online { background: #4CAF50; box-shadow: 0 0 5px #4CAF50; }
+        .dot.error { background: #F44336; box-shadow: 0 0 5px #F44336; }
+
+        /* MODAL */
+        #modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); opacity: 0; visibility: hidden; display: flex; justify-content: center; align-items: center; z-index: 9999; backdrop-filter: blur(5px); transition: 0.3s; }
+        #modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal { background: white; padding: 40px; border-radius: 25px; text-align: center; transform: scale(0.8); transition: 0.3s; width: 350px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        #modal-overlay.active .modal { transform: scale(1); }
+        .close-btn { margin-top: 20px; padding: 10px 30px; background: #2196F3; color: white; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="main-container">
+        <div class="glass-panel">
+            <div id="sync-status"><div class="dot" id="sync-dot"></div> <span id="sync-text">Đang kết nối...</span></div>
+            <h1>VÒNG QUAY ONLINE</h1>
+            
+            <div class="input-group">
+                <input type="text" id="user-name" placeholder="Nhập tên của bạn..." autocomplete="off">
+            </div>
+
+            <div class="wheel-container">
+                <div class="pointer"></div> <div id="wheel">
+                    </div>
+                <div class="center-dot">★</div> </div>
+
+            <button id="spin-btn" class="spin-btn" onclick="preSpinCheck()" disabled>ĐANG TẢI...</button>
+            <div id="status-text"></div>
+        </div>
+
+        <div class="history-panel">
+            <h2>HỆ THỐNG</h2>
+            <div id="history-list" class="history-list"></div>
+        </div>
+    </div>
+
+    <div id="modal-overlay">
+        <div class="modal">
+            <h2 style="color: #4CAF50;">CHÚC MỪNG</h2>
+            <p style="font-size: 18px;">Người chơi: <b id="result-name">---</b></p>
+            <h1 id="result-shift" style="font-size: 40px; margin: 20px 0; color: #d32f2f;">---</h1>
+            <div id="save-status" style="color: #999; font-size: 14px;">Đang lưu kết quả...</div>
+            <button class="close-btn" onclick="closeModal()">Đóng</button>
+        </div>
+    </div>
+
+    <script>
+        // =================================================================
+        // ⚠️ DÁN LINK WEB APP CỦA BẠN VÀO DƯỚI ĐÂY:
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxu0mNOOJ_g8ABjtjz3lrJQsGfkMYpRmvItFRvnXUXPpgykTWf2sDHjAvgKlYkgqTMQ/exec"; 
+        // =================================================================
+
+        const MAX_PER_SHIFT = 3;
+        const ALL_SHIFTS = [
+            { name: "CA 1", color: "#FF8A80" }, 
+            { name: "CA 2", color: "#82B1FF" }, 
+            { name: "CA 3", color: "#B9F6CA" }, 
+            { name: "CA 4", color: "#FFFF8D" }  
+        ];
+
+        const wheel = document.getElementById('wheel');
+        const spinBtn = document.getElementById('spin-btn');
+        const nameInput = document.getElementById('user-name');
+        const historyList = document.getElementById('history-list');
+        const statusText = document.getElementById('status-text');
+        const syncDot = document.getElementById('sync-dot');
+        const syncText = document.getElementById('sync-text');
+
+        let currentRotation = 0;
+        let historyData = [];
+        let availableShifts = [];
+        let isSpinning = false;
+
+        window.onload = function() {
+            loadHistory();
+            setInterval(loadHistory, 5000);
+        };
+
+        async function loadHistory() {
+            if (isSpinning) return;
+            try {
+                const response = await fetch(SCRIPT_URL + "?action=read&t=" + Date.now());
+                const data = await response.json();
+                
+                if (Array.isArray(data)) {
+                    historyData = data; 
+                    updateSyncStatus(true);
+                    renderHistoryList();
+                    updateWheelState(); 
+                } else {
+                    updateSyncStatus(false);
+                }
+            } catch (error) {
+                console.error("Lỗi:", error);
+                updateSyncStatus(false);
+            }
+        }
+
+        function updateSyncStatus(online) {
+            if (online) {
+                syncDot.className = "dot online";
+                syncText.innerText = "Cập nhật: " + new Date().toLocaleTimeString();
+            } else {
+                syncDot.className = "dot error";
+                syncText.innerText = "Mất kết nối...";
+            }
+        }
+
+        function updateWheelState() {
+            if (!Array.isArray(historyData)) historyData = [];
+
+            let counts = { "CA 1": 0, "CA 2": 0, "CA 3": 0, "CA 4": 0 };
+            historyData.forEach(item => {
+                if (item && item.result && counts[item.result] !== undefined) counts[item.result]++;
+            });
+
+            availableShifts = [];
+            ALL_SHIFTS.forEach((shift) => {
+                if (counts[shift.name] < MAX_PER_SHIFT) {
+                    availableShifts.push({
+                        ...shift,
+                        left: MAX_PER_SHIFT - counts[shift.name]
+                    });
+                }
+            });
+
+            if (availableShifts.length === 0) {
+                spinBtn.disabled = true;
+                spinBtn.innerText = "ĐÃ ĐỦ NGƯỜI";
+                spinBtn.style.background = "#ccc";
+                statusText.innerText = "Tất cả các ca đã đủ số lượng.";
+                wheel.innerHTML = "";
+                wheel.style.background = "#ddd";
+            } else {
+                if(!isSpinning) {
+                    spinBtn.disabled = false;
+                    spinBtn.innerText = "QUAY NGAY";
+                    spinBtn.style.background = "linear-gradient(to right, #FF4081, #F50057)";
+                }
+                let names = availableShifts.map(s => s.name).join(", ");
+                statusText.innerText = `Còn trống: ${names}`;
+                renderWheel();
+            }
+        }
+
+        function renderWheel() {
+            wheel.innerHTML = "";
+            let numSegments = availableShifts.length;
+            let degPerSegment = 360 / numSegments;
+            
+            // Dùng Conic Gradient để tạo màu nền chính xác
+            let gradientParts = [];
+            
+            availableShifts.forEach((shift, index) => {
+                let startDeg = index * degPerSegment;
+                let endDeg = (index + 1) * degPerSegment;
+                gradientParts.push(`${shift.color} ${startDeg}deg ${endDeg}deg`);
+
+                // Tạo Label
+                let labelBox = document.createElement('div');
+                labelBox.className = 'label';
+                
+                // Xoay trục label vào GIỮA miếng bánh
+                let midDeg = startDeg + (degPerSegment / 2);
+                labelBox.style.transform = `rotate(${midDeg}deg)`;
+
+                labelBox.innerHTML = `
+                    <div class="label-text">
+                        ${shift.name}
+                        <span class="label-count">(${shift.left} chỗ)</span>
+                    </div>
+                `;
+                wheel.appendChild(labelBox);
+            });
+
+            wheel.style.background = `conic-gradient(${gradientParts.join(', ')})`;
+        }
+
+        async function preSpinCheck() {
+            const name = nameInput.value.trim();
+            if (!name) { alert("Vui lòng nhập tên!"); nameInput.focus(); return; }
+            if (SCRIPT_URL.includes("XXXX")) { alert("Chưa dán Link Web App!"); return; }
+
+            spinBtn.disabled = true;
+            spinBtn.innerText = "ĐANG KIỂM TRA...";
+            nameInput.disabled = true;
+
+            await loadHistory(); 
+
+            if (availableShifts.length === 0) {
+                alert("Đã hết chỗ!");
+                spinBtn.disabled = true;
+                return;
+            }
+            spinWheel(name);
+        }
+
+        function spinWheel(name) {
+            isSpinning = true;
+            spinBtn.innerText = "ĐANG QUAY...";
+
+            // 1. RANDOM THẬT SỰ (Crypto)
+            let randomBuffer = new Uint32Array(1);
+            window.crypto.getRandomValues(randomBuffer);
+            let randomIndex = randomBuffer[0] % availableShifts.length;
+            
+            let targetShift = availableShifts[randomIndex]; 
+
+            // 2. TÍNH GÓC QUAY CHÍNH XÁC
+            let numSegments = availableShifts.length;
+            let segmentSize = 360 / numSegments;
+
+            // Góc tâm của ô trúng thưởng (tính từ 0 độ - 12h)
+            // Vì CSS conic-gradient vẽ từ 0 độ theo chiều kim đồng hồ, 
+            // nên ô index 0 nằm từ 0 -> segmentSize.
+            // Tâm ô index 0 là segmentSize / 2.
+            let targetCenterAngle = (randomIndex * segmentSize) + (segmentSize / 2);
+
+            // Để kim (0 độ) chỉ vào tâm ô trúng, ta cần xoay ô đó về 0 độ.
+            // Tức là phải quay ngược (hoặc quay tới 360 - góc).
+            // NHƯNG: CSS rotate quay thuận chiều kim đồng hồ.
+            // Muốn điểm ở góc X quay về 0, ta phải quay thêm (360 - X) độ.
+            let stopAngle = 360 - targetCenterAngle;
+
+            // Thêm nhiễu (Randomness) trong phạm vi miếng bánh để trông tự nhiên
+            // +/- 40% độ rộng miếng
+            window.crypto.getRandomValues(randomBuffer);
+            let randomFloat = randomBuffer[0] / (0xffffffff + 1); 
+            let jitter = (randomFloat - 0.5) * (segmentSize * 0.8);
+            
+            stopAngle += jitter;
+
+            // Tính tổng độ quay (luôn cộng dồn để quay tới)
+            let currentMod = currentRotation % 360;
+            let distance = stopAngle - currentMod;
+            if (distance < 0) distance += 360; // Luôn dương
+            
+            let totalSpin = distance + (360 * 5); // Quay ít nhất 5 vòng
+            currentRotation += totalSpin;
+            
+            wheel.style.transform = `rotate(${currentRotation}deg)`;
+
+            // 3. KẾT THÚC
+            setTimeout(() => {
+                showResultModal(name, targetShift.name);
+                sendData(name, targetShift.name);
+                
+                historyData.unshift({ name: name, result: targetShift.name, time: new Date().toISOString() });
+                updateWheelState();
+
+                isSpinning = false;
+                spinBtn.disabled = false;
+                nameInput.disabled = false;
+                nameInput.value = "";
+                spinBtn.innerText = "QUAY NGAY";
+            }, 4000);
+        }
+
+        function sendData(name, result) {
+            const url = SCRIPT_URL + "?action=save&name=" + encodeURIComponent(name) + "&result=" + encodeURIComponent(result);
+            fetch(url, { method: "POST", mode: "no-cors" });
+        }
+
+        function renderHistoryList() {
+            historyList.innerHTML = "";
+            if (!Array.isArray(historyData) || historyData.length === 0) {
+                historyList.innerHTML = '<div style="text-align: center; color: #999; margin-top:20px;">Chưa có dữ liệu</div>';
+                return;
+            }
+            historyData.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'history-item';
+                
+                let colorCode = "#2196F3";
+                let shiftObj = ALL_SHIFTS.find(s => s.name === item.result);
+                if (shiftObj) colorCode = shiftObj.color;
+                
+                div.style.borderLeftColor = colorCode;
+                const dateObj = new Date(item.time);
+                const timeStr = dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                div.innerHTML = `<div><span class="history-name">${item.name}</span> <span class="history-time">${timeStr}</span></div><span class="history-result">${item.result}</span>`;
+                historyList.appendChild(div);
+            });
+        }
+
+        function showResultModal(name, result) {
+            document.getElementById('result-name').innerText = name;
+            let resultEl = document.getElementById('result-shift');
+            resultEl.innerText = result;
+            
+            let shiftObj = ALL_SHIFTS.find(s => s.name === result);
+            if (shiftObj) resultEl.style.color = shiftObj.color === "#FFFF8D" ? "#FBC02D" : shiftObj.color;
+
+            document.getElementById('save-status').innerText = "Đang lưu lên hệ thống...";
+            document.getElementById('modal-overlay').classList.add('active');
+        }
+        function closeModal() { document.getElementById('modal-overlay').classList.remove('active'); }
+    </script>
+</body>
+</html>
